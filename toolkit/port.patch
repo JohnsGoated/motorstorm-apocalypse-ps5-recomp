@@ -1,0 +1,106 @@
+diff --git a/work/port/CMakeLists.txt b/work/port/CMakeLists.txt
+index 0bc800b..c1d4bac 100644
+--- a/work/port/CMakeLists.txt
++++ b/work/port/CMakeLists.txt
+@@ -218,6 +218,7 @@ add_executable(${PROJECT_NAME}
+     ${HLE_NID_TABLE}
+     ${RECOMP_SOURCES}
+     ${SPU_SOURCES}
++    ${PORT_EXTRA_SOURCES}   # the PS5 build adds its own MP3 decoder
+ )
+ 
+ # The lifted SPU sources use bare #include "spu_context.h". Scope that include
+@@ -319,7 +320,9 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
+ # when the system has it (Fedora: libpng-devel); without it, a gradient. The
+ # library's path only, and the define on ui.cpp alone: an include directory or
+ # a definition on the target would change every lifted TU's compile command.
+-find_package(PNG QUIET)
++if(NOT PS3RECOMP_NO_UI)
++    find_package(PNG QUIET)
++endif()
+ if(PNG_FOUND)
+     target_link_libraries(${PROJECT_NAME} PRIVATE ${PNG_LIBRARIES})
+     # A cross sysroot's own include dir (MinGW: <root>/include, where zlib.h
+diff --git a/work/port/main.cpp b/work/port/main.cpp
+index 7c276f2..ce74630 100644
+--- a/work/port/main.cpp
++++ b/work/port/main.cpp
+@@ -119,6 +119,8 @@ uint64_t ppu_guest_call(uint32_t, uint64_t, uint64_t, uint64_t, uint64_t,
+ void     cellGcmTickVBlank(void);
+ void     cellGcmTickFlip(void);
+ int      cellGcm_take_flip_pending(void);
++void     ms_thread_role(int);                /* PS5: ap_host.cpp */
++void     fw_mp3_register(const char* flash); /* PS5: fw_mp3.c */
+ void     cellGcm_rsx_process_fifo(void);      /* drain get -> put */
+ unsigned cellGcm_flip_request_count(void);
+ int      cellGcm_fifo_busy(void);              /* why the last pass stopped short of put: 1 sem, 2 park, 4 behind */
+@@ -374,6 +376,9 @@ static DWORD WINAPI frame_clock(LPVOID)
+             /* Drain the FIFO every tick. This is what writes the RSX sync-fence
+              * labels the game's per-frame logic blocks on, so it has to keep
+              * advancing at 60 Hz even while present() throttles. */
++#ifdef __PROSPERO__
++            { static bool told; if (!told) { told = true; ms_thread_role(3); } }
++#endif
+             if (rsx_ok) CLOCK_TIMED(st_drain, cellGcm_rsx_process_fifo());
+             next_tick += period_us;
+             fired++;
+@@ -609,7 +614,9 @@ static void log_pump_start(void)
+         const int fd = i ? STDERR_FILENO : STDOUT_FILENO;
+         int fds[2];
+         if (pipe(fds) != 0) return;
++#ifdef F_SETPIPE_SZ
+         fcntl(fds[1], F_SETPIPE_SZ, 1 << 20);
++#endif
+         s_logs[i].out = dup(fd);
+         s_logs[i].in = fds[0];
+         fcntl(s_logs[i].out, F_SETFD, FD_CLOEXEC);      /* the pump's own ends stay in this process */
+@@ -980,6 +987,9 @@ int main(int argc, char** argv)
+ #endif
+     printf("[boot] /dev_hdd0 -> %s, /dev_flash -> %s\n",
+            getenv("PS3_HDD0_ROOT"), getenv("PS3_DEV_FLASH") ? getenv("PS3_DEV_FLASH") : "(runtime default)");
++#ifdef __PROSPERO__
++    fw_mp3_register(getenv("PS3_DEV_FLASH"));
++#endif
+ 
+     uint32_t entry = ppu_load_elf(game.report.eboot.c_str());
+     if (!entry) {
+diff --git a/work/port/ppu_native.cpp b/work/port/ppu_native.cpp
+index 38735c7..5a0ccf2 100644
+--- a/work/port/ppu_native.cpp
++++ b/work/port/ppu_native.cpp
+@@ -36,6 +36,7 @@
+ #define PPU_INLINE_STORES 1
+ #include "ppu_recomp.h"
+ #include "ppu_native.h"
++#include "../../ps3recomp/include/ps3emu/ps3_ftrace.h"
+ 
+ #include <stdint.h>
+ #include <stdio.h>
+@@ -236,7 +237,7 @@ static uint32_t lk_site(const ppu_context* c)
+ }
+ static void lk_stats_note(const ppu_context* c, uint32_t ea, uint64_t ns)
+ {
+-    enum { N = 32 };
++    enum { N = 256 };
+     static std::atomic<uint64_t> key[N], cnt[N], tot[N];
+     static std::atomic<uint32_t> lockea[N];
+     /* The event Wait (0xFF5AD8) is one site for every job batch: name its
+@@ -264,7 +265,7 @@ static void lk_stats_note(const ppu_context* c, uint32_t ea, uint64_t ns)
+     for (unsigned i = 0; i < N; i++) {
+         const uint64_t kk = key[i].load(std::memory_order_relaxed), n = cnt[i].exchange(0);
+         const uint64_t ms = tot[i].exchange(0) / 1000000ull;
+-        if (!kk || !n || p > (int)sizeof buf - 64) continue;
++        if (!kk || !n || ms < 20 || p > (int)sizeof buf - 64) continue;
+         p += snprintf(buf + p, sizeof buf - p, " %u@%08X(%08X):%llu,%llu", (unsigned)(kk >> 32), (uint32_t)kk,
+                       lockea[i].load(std::memory_order_relaxed), (unsigned long long)n, (unsigned long long)ms);
+     }
+@@ -339,7 +340,9 @@ static int nat_lock(ppu_context* c)
+     /* PS3_TIMELINE: a contended acquire's start and end ("lkw0"/"lkw1": thread, caller lr). */
+     const int tl = g_ps3_tl;
+     if (tl) ps3_tl("lkw0", (uint32_t)c->thread_id, lk_site(c));
++    const uint64_t ft0 = PS3_FT_ON() ? ps3_ft_now() : 0;      /* PS3_FTRACE: kind 16, a = the lock, b = the caller */
+     do lk_wait(ea); while (!nat_trylock(c, ea));
++    if (ft0) { const uint64_t ft1 = ps3_ft_now(); if (ft1 - ft0 >= ps3_ft_min_ns()) ps3_ft_span(16, (uint32_t)c->thread_id, ea, lk_site(c), ft0, ft1); }
+     if (tl) ps3_tl("lkw1", (uint32_t)c->thread_id, lk_site(c));
+     if (t0) { lk_stats_note(c, ea, lk_now_ns() - t0); lk_hold_begin(c, ea); }
+     /* PS3_LOCK_WATCH_SITE=<hex lr>: the first contended wait from that site

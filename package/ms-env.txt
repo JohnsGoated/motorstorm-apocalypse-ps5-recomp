@@ -1,0 +1,26 @@
+# Settings of the port. PS3RECOMP_RES_SCALE: 1 = 720p, 2 = 1440p, 3 = 4K.
+PS3RECOMP_RES_SCALE=3
+PS3RECOMP_VK_PRESENT=fifo
+PS3RECOMP_SHADER_CACHE=/app0/spirv-cache
+PS3RECOMP_SPIRV_CACHE=/app0/spirv-cache
+PS3_USER_DIR=/app0/user
+PS3_VERBOSE=0
+MS_PIN=1,1fff,4,1fe8,10
+PS3_SAVEDATA_ROOT=/app0/user/savedata
+PS3_GAMEDATA_ROOT=/app0/user/gamedata
+PS3_SIM_DT_MAX_MS=40
+PS3_SIM_SNAP=1
+PS3RECOMP_ENG_VPULL=1
+# Pictures in between: the game works out 30 frames a second, one more is drawn between each two (0 = off)
+PS3RECOMP_FI=1
+# The game's own picture size: 1 = always full; take the line out and it shrinks the picture when it is busy, as on the PS3
+MS_SCALE=0.82
+PS3RECOMP_FI_BIAS=0.6
+PS3RECOMP_VK_IMAGES=4
+PS3RECOMP_FI_MOST=3
+PS3RECOMP_BQ_TEXBUILD=1
+PS3RECOMP_BQ_PRESENTS=1
+# The shadow map at twice the PS3 size, not three times
+PS3RECOMP_SHADOW_SCALE=2
+PS3RECOMP_ENG_RECTVIEW=1
+PS3RECOMP_RSX_SPLIT_RING_MB=64
