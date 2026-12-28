@@ -75,7 +75,7 @@ lift() {
 
 compile() {
     [ -f "$MSA/work/src/recomp/hot_00.cpp" ] || die "run ./build.sh lift first"; export PS5_PAYLOAD_SDK=$SDK; local P=$WORK/port B=$WORK/build F
-    mkdir -p "$P"; rsync -a --delete "$here/port/" "$P/"; chmod +x "$P/launch.sh"
+    mkdir -p "$P"; rsync -rc --delete "$here/port/" "$P/"; chmod +x "$P/launch.sh"
     export RACE_PROFILE=$WORK/race.profdata      # the profile names files by their place
     xz -dc "$here/profile/race.proftext.xz" | sed "s#^@HOT@#$MSA/work/src/recomp#; s#^@MSA@#$MSA#; s#^@PORT@#$P#" > "$WORK/race.proftext"; llvm-profdata merge -o "$RACE_PROFILE.new" "$WORK/race.proftext"; rm "$WORK/race.proftext"; cmp -s "$RACE_PROFILE.new" "$RACE_PROFILE" && rm "$RACE_PROFILE.new" || mv "$RACE_PROFILE.new" "$RACE_PROFILE"
     F="-Xclang -triple -Xclang x86_64-unknown-freebsd9 -D__PROSPERO__=1 -D__SCE__=1 -fshort-wchar -fomit-frame-pointer -include $P/include/ps5_compat.h -I$P/include -march=znver2 -ffp-contract=off -fno-stack-protector"
@@ -92,6 +92,9 @@ link() {
     cc() { sh "$VK/tooling/prospero-clang18" "$@"; }
     cc -std=c++20 -O2 -Wall -fno-exceptions -fno-rtti -c "$P/ap_host.cpp" -o "$L/host.o"; cc -x c -std=gnu17 -O2 -Wall -c "$P/ms_tls.c" -o "$L/tls.o"
     cc -x c -std=gnu17 -O2 -Wall -include "$P/include/ps5_compat.h" -I"$P/include" -I"$FF/include" -I"$VK/.deps/native/radv-release/include" -c "$P/ps5_sdl.c" -o "$L/sdl.o"
+    # trophies: a helper program for the payload loader, carried inside the game
+    quiet relay "$SDK/bin/prospero-clang" -O2 -Wall -DJOB='"/data/homebrew/PPSA30484/user/ps5-trophies"' -o "$L/trophy_relay.elf" "$P/trophy_relay.c" -lSceNotification; llvm-strip "$L/trophy_relay.elf"
+    (cd "$L"; cc -c "$P/trophy_relay.S" -o "$L/relay.o"); cc -x c -std=gnu17 -O2 -Wall -include "$P/include/ps5_compat.h" -I"$P/include" -I"$KIT/libs/codec" -c "$P/ps5_trophies.c" -o "$L/trophies.o"
     for n in app_crt app_cpp_runtime; do cc -std=c++20 -O2 -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections -c "$N/$n.cpp" -o "$L/$n.o"; done
     stub() { cc -std=c11 -O2 -fPIC -c "$VK/vendor/ps5/sdk/stubs/$2" -o "$L/$1_stub.o"; "$SDK/bin/prospero-lld" --shared -soname "$1.prx" -o "$L/stubs/$1.so" "$L/$1_stub.o"; }
     stub libSceAgc agc_canary_link_stub.c; stub libSceAgcDriver agc_driver_canary_link_stub.c
@@ -106,7 +109,7 @@ link() {
     for n in "${!radv_link_inputs[@]}"; do [ "${radv_link_inputs[$n]}" != "$SDK/target/lib/libps5platform.a" ] || radv_link_inputs[$n]=$L/plat.a; done
     say "linking $(wc -l < "$L/objs.rsp") objects"
     quiet link "$SDK/bin/prospero-lld" "${radv_linker_script[@]}" --eh-frame-hdr --no-dynamic-linker -z nodynamic-undefined-weak "${radv_link_flags[@]}" --defsym=isatty=ms_isatty --defsym=pathconf=ms_pathconf --version-script "$N/app-symbols.map" --exclude-libs=ALL --error-limit=0 -e _start -o "$L/pie.elf" \
-        --no-dependent-libraries --wrap=radv_ps5_submit --wrap=sceVideoOutSubmitFlip --wrap=clock_gettime --version-script="$L/local.map" "$L/app_crt.o" "$L/app_cpp_runtime.o" "$L/host.o" "$L/tls.o" "$L/sdl.o" @"$L/objs.rsp" --start-group "$L/librt.a" "$FF/lib/libavcodec.a" "$FF/lib/libavutil.a" \
+        --no-dependent-libraries --wrap=radv_ps5_submit --wrap=sceVideoOutSubmitFlip --wrap=clock_gettime --version-script="$L/local.map" "$L/app_crt.o" "$L/app_cpp_runtime.o" "$L/host.o" "$L/tls.o" "$L/sdl.o" "$L/trophies.o" "$L/relay.o" @"$L/objs.rsp" --start-group "$L/librt.a" "$FF/lib/libavcodec.a" "$FF/lib/libavutil.a" \
         "$GL/lib/libglslang.a" "$GL/lib/libglslang-default-resource-limits.a" "$GL/lib/libSPIRV.a" --end-group "$L/stubs/libSceAgc.so" "$L/stubs/libSceAgcDriver.so" "${radv_link_inputs[@]}" --as-needed "$SDK"/target/lib/*.so
     quiet convert "$T" link --in "$L/pie.elf" --out "$L/eboot.elf" --stub-dir "$SDK/target/lib" --stub "$L/stubs/libSceAgc.so" --stub "$L/stubs/libSceAgcDriver.so" --module-sdk 0x02000009 --companion-sdk 0x08050001 --file-name eboot.elf
     quiet sign "$T" self --sign --in "$L/eboot.elf" --out "$WORK/eboot.bin" --magic 0x1D3D154F

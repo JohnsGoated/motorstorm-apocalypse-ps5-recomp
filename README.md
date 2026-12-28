@@ -9,7 +9,7 @@ MotorStorm: Apocalypse (PS3, 2011) as a native program for a jailbroken PS5, wit
 - Menus, videos, music, sound, saving, controller, and races on all the tracks of the disc
 - 60 pictures a second in races. The game itself works out about 30 a second, as on the PS3. The other half are made in between, by drawing the scene again with the camera and everything in it moved halfway. Steering responds as it does at 30
 - 4K output. The 3D picture is drawn at about 3150x1770 and enlarged; the PS3 drew 1280x720
-- The game's 48 trophies show up as a PS5 message and are kept in the app's folder, not on your PSN account. So far this has only been checked with a test unlock
+- The game's 48 trophies go into the PS5's own trophy list. This is new and can be turned off, see [Trophies](#trophies)
 
 Tested so far on one PS5 with firmware 12.40. Every track ran for a short test, and a few were raced from start to finish. What to expect:
 
@@ -45,6 +45,17 @@ Settings are in `PPSA30484/ms-env.txt`: `PS3RECOMP_RES_SCALE=2` draws for 1440p 
 
 After `setup.py` the folder holds the game's files, so don't pass it on.
 
+## Trophies
+
+At start-up the game makes a PS5 trophy set from the one on your disc. A game may not write to the console's trophy storage itself, so it sends a small helper program to the payload loader on port 9021 (elfldr). The helper adds two folders for this game and ends:
+
+- `/user/trophy2/nobackup/conf/NPWR99899_00`
+- `/user/home/<your user>/trophy2/nobackup/data/NPWR99899_00`
+
+It reads the trophy file of another PS5 game on your account as a pattern and changes nothing in it, so your account needs at least one PS5 game with trophies. Without that or without the loader, you get a plain notification instead. Earned trophies are also kept in the app's own folder, so the ones you earned with 0.9.0 are carried over.
+
+So far the set shows up in the PS5's trophy list, and the PS5 has accepted a test message. An unlock during play hasn't been checked yet. The trophies aren't real PSN trophies and this hasn't been tried on a console that is signed in to PSN, so stay offline. `MS_NATIVE_TROPHIES=0` in `ms-env.txt` turns it off, and deleting the two folders removes the game from the list.
+
 ## Build it yourself
 
 You need Ubuntu 24.04 (WSL is fine), about 15 GB of space, 12 to 16 GB of free memory (WSL only gets half of the PC's memory unless you change it), and your own copy of the game. The game's translated code is made on your machine and is not in this repository.
@@ -71,6 +82,7 @@ rpcs3 --decrypt PS3_GAME/USRDIR/EBOOT.BIN        # on a copy of the file
 - [ps3recomp](https://github.com/sp00nznet/ps3recomp) by sp00nznet and contributors: the recompiler and the PS3 system libraries
 - [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan), PS5_Mesa and PS5_PayloadSDK by mihawk-99: the Vulkan driver and platform layer
 - [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk) by John Törnblom and contributors, and BlackBearReloaded's PS5 native app start-up code
+- [RecompTrophy](https://github.com/cptlamarca/RecompTrophy) by lamarking: how to put trophies into the PS5's own trophy list
 - [minimp3](https://github.com/lieff/minimp3) by lieff: the music decoder
 - Mesa, glslang, FFmpeg and zlib
 

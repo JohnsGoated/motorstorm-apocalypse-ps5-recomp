@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index a5af4bf7..2e6246dd 100644
+index a5af4bf..2e6246d 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -68,7 +68,7 @@ if(PS3RECOMP_RSX_VULKAN)
@@ -28,7 +28,7 @@ index a5af4bf7..2e6246dd 100644
              target_link_libraries(ps3recomp_runtime PRIVATE SDL2::SDL2)
          else()
 diff --git a/libs/network/cellNetCtl.c b/libs/network/cellNetCtl.c
-index 8b002ffe..d87ad852 100644
+index 8b002ff..d87ad85 100644
 --- a/libs/network/cellNetCtl.c
 +++ b/libs/network/cellNetCtl.c
 @@ -14,6 +14,12 @@
@@ -54,7 +54,7 @@ index 8b002ffe..d87ad852 100644
      }
  
 diff --git a/libs/network/sceNpTrophy.c b/libs/network/sceNpTrophy.c
-index d956e6dd..56e148f1 100644
+index d956e6d..ddf34e6 100644
 --- a/libs/network/sceNpTrophy.c
 +++ b/libs/network/sceNpTrophy.c
 @@ -54,6 +54,10 @@ static void trophy_adopt_gamedata_root(void)
@@ -63,7 +63,7 @@ index d956e6dd..56e148f1 100644
  
 +#ifdef __PROSPERO__   /* ps5_sdl.c */
 +extern int ps5_trophy_total(const char* id), ps5_trophy_platinum(const char* id, const unsigned char* have, int total);
-+extern void ps5_trophy_popup(const char* id, int trophy);
++extern void ps5_trophy_popup(const char* id, int trophy), ps5_trophy_sync(const char* id, const unsigned char* have, const unsigned long long* when, int total);
 +#endif
  /* Per-context data */
  typedef struct {
@@ -78,7 +78,17 @@ index d956e6dd..56e148f1 100644
              vm_write32(GUEST_EA(context), (u32)i);
              printf("[sceNpTrophy] CreateContext(commId=\"%s\") -> ctx=%d\n",
                     commId_h->data, i);
-@@ -521,6 +528,11 @@ s32 sceNpTrophyUnlockTrophy(SceNpTrophyContext context,
+@@ -336,6 +343,9 @@ s32 sceNpTrophyRegisterContext(SceNpTrophyContext context,
+     /* Load any previously saved trophy data */
+     trophy_load(&s_contexts[context]);
+     s_contexts[context].registered = 1;
++#ifdef __PROSPERO__     /* the console's own list is brought up to date */
++    { TrophyContext* c = &s_contexts[context]; unsigned long long w[SCE_NP_TROPHY_MAX_NUM_TROPHIES]; for (u32 i = 0; i < SCE_NP_TROPHY_MAX_NUM_TROPHIES; i++) w[i] = c->unlock_time[i]; ps5_trophy_sync((const char*)c->commId.data, c->unlocked, w, (int)c->total_trophies); }
++#endif
+ 
+     printf("[sceNpTrophy] RegisterContext(ctx=%d, handle=%d, statusCb=0x%08X, "
+            "arg=0x%08X) -> loaded saved data\n", context, handle, statusCb, arg);
+@@ -521,6 +531,11 @@ s32 sceNpTrophyUnlockTrophy(SceNpTrophyContext context,
          vm_write32((u32)(uintptr_t)platinumId, (u32)SCE_NP_TROPHY_INVALID_TROPHY_ID);
          /* Simplified: don't auto-award platinum without grade info */
      }
@@ -91,7 +101,7 @@ index d956e6dd..56e148f1 100644
      return CELL_OK;
  }
 diff --git a/libs/spurs/cellSpurs.c b/libs/spurs/cellSpurs.c
-index 728051cc..29711474 100644
+index 728051c..2971147 100644
 --- a/libs/spurs/cellSpurs.c
 +++ b/libs/spurs/cellSpurs.c
 @@ -23,6 +23,12 @@
@@ -126,7 +136,7 @@ index 728051cc..29711474 100644
      if (taskset_ea) spu_taskset_signal_task(taskset_ea, taskId);
      return CELL_OK;
 diff --git a/libs/spurs/spurs_kernel.c b/libs/spurs/spurs_kernel.c
-index 32042357..1f88fc55 100644
+index 3204235..1f88fc5 100644
 --- a/libs/spurs/spurs_kernel.c
 +++ b/libs/spurs/spurs_kernel.c
 @@ -136,6 +136,15 @@ static KInst* kinst_find(uint32_t ea)
@@ -178,7 +188,7 @@ index 32042357..1f88fc55 100644
  
  void spurs_kernel_wakeup(uint32_t ea)
 diff --git a/libs/video/cellGcmSys.c b/libs/video/cellGcmSys.c
-index c568f45d..d300d943 100644
+index c568f45..d300d94 100644
 --- a/libs/video/cellGcmSys.c
 +++ b/libs/video/cellGcmSys.c
 @@ -8,6 +8,7 @@
@@ -269,7 +279,7 @@ index c568f45d..d300d943 100644
          } else if (idx < CELL_GCM_MAX_REPORT_COUNT) {
              s_report_data[idx].timestamp = ts;
 diff --git a/libs/video/cellVideoOut.c b/libs/video/cellVideoOut.c
-index c67a6eaa..d6cf6822 100644
+index c67a6ea..d6cf682 100644
 --- a/libs/video/cellVideoOut.c
 +++ b/libs/video/cellVideoOut.c
 @@ -249,7 +249,10 @@ s32 cellVideoOutGetResolutionAvailability(u32 videoOut, u32 resolutionId,
@@ -285,7 +295,7 @@ index c67a6eaa..d6cf6822 100644
      return (videoOut == CELL_VIDEO_OUT_PRIMARY) ? 1 : 0;
  }
 diff --git a/libs/video/rsx_be_thread.c b/libs/video/rsx_be_thread.c
-index 25105ba8..e7ace050 100644
+index 25105ba..e7ace05 100644
 --- a/libs/video/rsx_be_thread.c
 +++ b/libs/video/rsx_be_thread.c
 @@ -42,7 +42,7 @@
@@ -440,7 +450,7 @@ index 25105ba8..e7ace050 100644
      return r;
  }
 diff --git a/libs/video/rsx_draw_engine.c b/libs/video/rsx_draw_engine.c
-index 22499d8e..dd97b7d7 100644
+index 22499d8..35abddc 100644
 --- a/libs/video/rsx_draw_engine.c
 +++ b/libs/video/rsx_draw_engine.c
 @@ -159,12 +159,14 @@ static u32 s_surf_clock;
@@ -526,7 +536,60 @@ index 22499d8e..dd97b7d7 100644
      const u32 tex = g.be->depth_snapshot_rgba8(g.be->user, z->handle, w, h);
      if (!tex) return 0;
      z->snapshot_rgba = tex;
-@@ -2866,7 +2876,7 @@ static int dc_pull_raw_try(const rsx_vertex_layout_plan* layout, u32 prim)
+@@ -1110,9 +1120,28 @@ static void eng_deswizzle_3d_slice(u8* dst, const u8* src, u32 w, u32 h, u32 d,
+                    src + (size_t)rsx_swizzle_offset_3d(x, y, z, lw, lh, ld) * bpp, bpp);
+ }
+ 
++/* A DXT volume is stored as NV_texture_compression_vtc: slices in groups of
++ * four, the group's blocks at one x,y one after the other (the last group holds
++ * what is left). Read as consecutive slices, every fourth block of a row came
++ * from the right slice and the rest from its neighbours: smoke and spray were a
++ * grid of dots. Takes slice z out. PS3RECOMP_ENG_VTC=0: as before. */
++static int eng_vtc_on(void)
++{
++    static int on = -1;
++    if (on < 0) { const char* e = getenv("PS3RECOMP_ENG_VTC"); on = !(e && e[0] == '0'); }
++    return on;
++}
++static void eng_vtc_slice(u8* dst, const u8* src, u32 slice_bytes, u32 block, u32 d, u32 z)
++{
++    const u32 first = z & ~3u, n = d - first < 4u ? d - first : 4u;
++    src += (size_t)first * slice_bytes + (size_t)(z - first) * block;
++    for (u32 o = 0; o + block <= slice_bytes; o += block, src += (size_t)n * block)
++        memcpy(dst + o, src, block);
++}
++
+ /* Whether a 3D texture of this format can be made a volume on the host:
+  * the backend has them and the layout is one the slice walk knows (texels,
+- * or DXT blocks, whose slices are consecutive). */
++ * or DXT blocks, see eng_vtc_slice). */
+ /* PS3RECOMP_ENG_TEX3D=1: 3D textures as volumes (off: the first slice in 2D). */
+ static int eng_tex3d_on(void)
+ {
+@@ -1151,7 +1180,9 @@ static u32 eng_texture_upload(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
+         u32 d = depth;
+         for (u32 m = 0; m < nlv; m++) {
+             const rsx_tex_layout* tl = &lv[m].tl;
+-            const u32 lin_bytes = tl->swizzled ? tl->row_bytes * tl->rows : 0u;
++            const int vtc = eng_vtc_on() && tl->compressed && !(fmt & 0x20u) &&
++                            !(w & (w - 1u)) && !(h & (h - 1u));
++            const u32 lin_bytes = tl->swizzled ? tl->row_bytes * tl->rows : vtc ? tl->face_bytes : 0u;
+             if (!eng_staging_reserve(tl->dst_row_bytes * tl->rows + lin_bytes)) {
+                 if (!into) g.be->texture_release(g.be->user, handle);
+                 return 0;
+@@ -1163,6 +1194,11 @@ static u32 eng_texture_upload(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
+                     rsx_tex_layout ltl = *tl; ltl.swizzled = 0;
+                     rsx_texture_decode(g.tex_staging, tl->dst_row_bytes, lin, lv[m].w, lv[m].h,
+                                        &ltl, rsx_texture_argb_is_rgba());
++                } else if (vtc) {
++                    u8* lin = g.tex_staging + tl->dst_row_bytes * tl->rows;
++                    eng_vtc_slice(lin, level_src, tl->face_bytes, tl->block_bytes, d, z);
++                    rsx_texture_decode(g.tex_staging, tl->dst_row_bytes, lin, lv[m].w, lv[m].h,
++                                       tl, rsx_texture_argb_is_rgba());
+                 } else {
+                     rsx_texture_decode(g.tex_staging, tl->dst_row_bytes,
+                                        level_src + (size_t)z * tl->face_bytes, lv[m].w, lv[m].h,
+@@ -2866,7 +2902,7 @@ static int dc_pull_raw_try(const rsx_vertex_layout_plan* layout, u32 prim)
   * Draws whose vertices the RSX thread needs itself -- a geometry cache store
   * or check, inline and pulled draws, a draw whose position fetch could fail
   * -- keep the old path. */
@@ -535,7 +598,7 @@ index 22499d8e..dd97b7d7 100644
  #include <pthread.h>
  #include <sched.h>
  #include <unistd.h>
-@@ -4887,6 +4897,26 @@ static int eng_zview_on(void)
+@@ -4887,6 +4923,26 @@ static int eng_zview_on(void)
      if (on < 0) { const char* e = getenv("PS3RECOMP_ENG_ZVIEW"); on = e && e[0] == '1'; }
      return on;
  }
@@ -562,7 +625,7 @@ index 22499d8e..dd97b7d7 100644
  static int eng_own_rect_on(void)
  {
      static int on = -1;
-@@ -5024,6 +5054,7 @@ static u32 sink_bind_textures(const u32* target_slots, u32 n_targets,
+@@ -5024,6 +5080,7 @@ static u32 sink_bind_textures(const u32* target_slots, u32 n_targets,
           * which never sees GPU-rendered pixels. */
          if (sampled < 0 && own_slot >= 0 && g.be->color_snapshot && (eng_fp_tex_mask() >> u & 1u)) {
              const u64 tx0 = eng_ds_enabled() ? eng_ds_now() : 0;
@@ -570,7 +633,7 @@ index 22499d8e..dd97b7d7 100644
              const u32 snap = g.be->color_snapshot(g.be->user, g.surfaces[own_slot].handle);
              if (tx0) { ds.ns_tx[0] += eng_ds_now() - tx0; ds.n_tx[0]++; }
              if (snap) {
-@@ -5063,6 +5094,7 @@ static u32 sink_bind_textures(const u32* target_slots, u32 n_targets,
+@@ -5063,6 +5120,7 @@ static u32 sink_bind_textures(const u32* target_slots, u32 n_targets,
                      t.width > os->w || t.height > os->h ||
                      (tpitch && os->guest_pitch && tpitch != os->guest_pitch))
                      continue;
@@ -578,7 +641,7 @@ index 22499d8e..dd97b7d7 100644
                  const u32 snap = g.be->color_snapshot_rect(g.be->user, os->handle, t.width, t.height);
                  if (!snap) continue;
                  /* The non-own path's cache of the same backend copy is stale now. */
-@@ -5081,8 +5113,18 @@ static u32 sink_bind_textures(const u32* target_slots, u32 n_targets,
+@@ -5081,8 +5139,18 @@ static u32 sink_bind_textures(const u32* target_slots, u32 n_targets,
              const u32 tpitch = (t.format & 0x20u) ? t.pitch : 0u;   /* LN bit: a linear texture */
              if (t.width <= ss->w && t.height <= ss->h && (t.width < ss->w || t.height < ss->h) &&
                  (!tpitch || !ss->guest_pitch || tpitch == ss->guest_pitch)) {
@@ -597,7 +660,7 @@ index 22499d8e..dd97b7d7 100644
                      ss->rect_snap = g.be->color_snapshot_rect(g.be->user, ss->handle, t.width, t.height);
                      ss->rect_of = ss->handle; ss->rect_stamp = ss->stamp;
                      ss->rect_w = t.width; ss->rect_h = t.height;
-@@ -5122,6 +5164,7 @@ static u32 sink_bind_textures(const u32* target_slots, u32 n_targets,
+@@ -5122,6 +5190,7 @@ static u32 sink_bind_textures(const u32* target_slots, u32 n_targets,
                       * written by this draw), its corner by scaled coordinates;
                       * a comparison unit only when nothing needs scaling. */
                      eng_zdepth* z = &g.zdepths[i];
@@ -605,7 +668,26 @@ index 22499d8e..dd97b7d7 100644
                      if (eng_zview_on() && g.be->depth_view && z->handle && z->had_write) {
                          u32 ww, hh;
                          eng_zdepth_want(z, t.width, t.height, &ww, &hh);
-@@ -6253,6 +6296,7 @@ static void eng_present(u32 buffer_id)
+@@ -5778,6 +5847,7 @@ static void sink_end_draw(void)
+         const u32 braw = rsx_dsp_reg(&g.rsx, M_POLY_OFFSET_BIAS);
+         float sf, bf;
+         memcpy(&sf, &sraw, 4); memcpy(&bf, &braw, 4);
++        const int z16 = zslot != ENG_INVALID && g.zdepths[zslot].guest_fmt == 1u; if (z16) bf *= 256.0f;     /* a step of a 16-bit depth, in 24-bit ones */
+         g.be->set_depth_bias(g.be->user, rs.poly_offset_fill ? sf : 0.0f, rs.poly_offset_fill ? bf : 0.0f);
+         /* PS3RECOMP_ENG_BIASLOG=1: each distinct (zeta, fill, scale, bias,
+          * depth func, clamp) a draw uses. */
+@@ -5788,8 +5858,8 @@ static void sink_end_draw(void)
+                               ((u64)rs.poly_offset_fill << 63) ^ ((u64)rs.depth_func << 40) ^ ((u64)rs.depth_clamp << 62);
+               u32 k = 0; while (k < ns && seen[k] != key) k++;
+               if (k == ns && ns < 64) { seen[ns++] = key;
+-                  fprintf(stderr, "[rsx engine] bias zeta 0x%08X fill %u scale %g bias %g zfunc 0x%X clamp %u\n",
+-                          g.zdepths[zslot].offset, rs.poly_offset_fill, sf, bf, rs.depth_func, rs.depth_clamp); } } }
++                  fprintf(stderr, "[rsx engine] bias zeta 0x%08X z%d fill %u scale %g bias %g zfunc 0x%X clamp %u\n",
++                          g.zdepths[zslot].offset, z16 ? 16 : 24, rs.poly_offset_fill, sf, bf, rs.depth_func, rs.depth_clamp); } } }
+     }
+     if (g.be->zpass_count)
+         g.be->zpass_count(g.be->user, (int)(rsx_dsp_reg(&g.rsx, M_ZPASS_COUNT_ENABLE) & 1u));
+@@ -6253,6 +6323,7 @@ static void eng_present(u32 buffer_id)
      { extern void ps3_causal_spin(const char*, int*); static int us = -1; ps3_causal_spin("PS3_CAUSAL_RSX_US", &us); }
      if (!g.ready) return;
      const u32 target = eng_present_surface(buffer_id);
@@ -613,7 +695,7 @@ index 22499d8e..dd97b7d7 100644
      if (target == ENG_INVALID) return;
      if (getenv("PS3RECOMP_METAL_FRAME_DUMP") && g.frames % 120 == 0) {
          u32 current = eng_current_surface();
-@@ -6459,6 +6503,17 @@ presented:;
+@@ -6459,6 +6530,17 @@ presented:;
              fprintf(stderr, "[rsx engine] world frame %u at frame %u\n", s_world_frames, g.frames);
      }
      g.frames++;
@@ -632,7 +714,7 @@ index 22499d8e..dd97b7d7 100644
      s_bind_epoch++;          /* a new frame is a new pass, same targets or not */
      eng_ds_frame_end(g.guest_draws);
 diff --git a/libs/video/rsx_hitch.h b/libs/video/rsx_hitch.h
-index f28b0487..642f6997 100644
+index f28b048..642f699 100644
 --- a/libs/video/rsx_hitch.h
 +++ b/libs/video/rsx_hitch.h
 @@ -48,7 +48,7 @@ typedef struct {
@@ -645,7 +727,7 @@ index f28b0487..642f6997 100644
  #endif
      const char* tag[RSX_HS_THREADS];
 diff --git a/libs/video/rsx_vertex_compact.c b/libs/video/rsx_vertex_compact.c
-index f798e89b..99431dc0 100644
+index f798e89..99431dc 100644
 --- a/libs/video/rsx_vertex_compact.c
 +++ b/libs/video/rsx_vertex_compact.c
 @@ -320,6 +320,73 @@ int rsx_vertex_fetch_one(
@@ -770,7 +852,7 @@ index f798e89b..99431dc0 100644
          default:   /* RSX_VTX_TYPE_CMP32: one packed word, whatever the size */
              for (u32 i = 0; i < count; i++)
 diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
-index 6fef3b01..5d497759 100644
+index 6fef3b0..41ea241 100644
 --- a/libs/video/rsx_vulkan_backend.c
 +++ b/libs/video/rsx_vulkan_backend.c
 @@ -313,12 +313,129 @@ static int vk_load_wsi_instance_functions(void)
@@ -1679,7 +1761,27 @@ index 6fef3b01..5d497759 100644
      P->used = 1;
      return slot + 1u;
  }
-@@ -8334,7 +8801,7 @@ static void vk_skip_log(const char* why)
+@@ -8004,8 +8471,19 @@ static void vk_eng_set_scissor(void* user, u32 x, u32 y, u32 w, u32 h)
+     s_e2.have_sc = 1;
+ }
+ static void vk_eng_set_stencil_ref(void* user, u32 ref) { (void)user; s_e2.stencil_ref = ref; }
++/* The guest's depth is a whole number (24 bits), so its constant offset is worth the same everywhere. In a floating point depth buffer a step gets smaller
++ * towards 0, and with it the offset: surfaces near the light then shade themselves in a pattern of dots. VK_EXT_depth_bias_control asks for the 24-bit step. */
++static PFN_vkCmdSetDepthBias2EXT s_bias2;
++static void vk_depth_bias(VkCommandBuffer cb, float constant, float slope)
++{
++    if (!s_bias2) { pvkCmdSetDepthBias(cb, constant, 0.0f, slope); return; }
++    const VkDepthBiasRepresentationInfoEXT r = { .sType = VK_STRUCTURE_TYPE_DEPTH_BIAS_REPRESENTATION_INFO_EXT, .depthBiasRepresentation = VK_DEPTH_BIAS_REPRESENTATION_LEAST_REPRESENTABLE_VALUE_FORCE_UNORM_EXT };
++    const VkDepthBiasInfoEXT i = { .sType = VK_STRUCTURE_TYPE_DEPTH_BIAS_INFO_EXT, .pNext = &r, .depthBiasConstantFactor = constant, .depthBiasSlopeFactor = slope };
++    s_bias2(cb, &i);
++}
+ static void vk_eng_set_depth_bias(void* user, float slope, float constant)
+ {
++    { static float mc = -1.0f, ms = 1.0f; if (mc < 0.0f) { const char* e = getenv("MS_SHBIAS"); mc = 1.0f; if (e) sscanf(e, "%f,%f", &mc, &ms); } constant *= mc; slope *= ms; }      /* a test: both parts times these */
+     (void)user; s_e2.bias_slope = slope; s_e2.bias_const = constant;
+ }
+ static void vk_eng_set_depth_bounds(void* user, float lo, float hi)
+@@ -8334,7 +8812,7 @@ static void vk_skip_log(const char* why)
   * indices, constants), the descriptor set, the pass (hazards, barrier,
   * begin), the commands. Plus descriptor sets written vs reused. */
  static int s_dp_on = -1;
@@ -1688,7 +1790,7 @@ index 6fef3b01..5d497759 100644
  static inline u64 vk_dp_now(void)
  {
      struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
-@@ -8349,8 +8816,16 @@ static void vk_dp_report(void)
+@@ -8349,8 +8827,16 @@ static void vk_dp_report(void)
              (unsigned long long)s_dp_n, (double)s_dp_ns[0] / s_dp_n, (double)s_dp_ns[1] / s_dp_n,
              (double)s_dp_ns[2] / s_dp_n, 100.0 * s_dp_sets / s_dp_n, (double)s_dp_ns[3] / s_dp_n,
              (double)s_dp_ns[4] / s_dp_n);
@@ -1705,7 +1807,7 @@ index 6fef3b01..5d497759 100644
  static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 vertex_count,
                               u32 stride, const u32* indices, u32 index_count,
                               const rsx_be_pull_seg* segs, u32 nsegs, const vk_ga_blk* G)
-@@ -8409,7 +8884,11 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
+@@ -8409,7 +8895,11 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
      const VkDeviceSize ua = s_e2.ubo_align;
      /* Room in both rings and the pool, flushing once when not: after that
       * nothing below can flush and move what it has written. */
@@ -1718,7 +1820,7 @@ index 6fef3b01..5d497759 100644
      const int ru = vk_ring_room(&s_uring, VK_ENG_VPCONST_BYTES + ps_range + 2u * ua, ua);
      if (rv < 0 || ru < 0) { VK_SKIP("ring"); return; }
      if (!rv) s_vring.grow = 1;
-@@ -8449,6 +8928,10 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
+@@ -8449,6 +8939,10 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
          if (!d) return;
          memcpy(d, indices, (size_t)ibytes);
      }
@@ -1729,7 +1831,7 @@ index 6fef3b01..5d497759 100644
      /* The VS block is the full 8 KB register file and rarely changes
       * between draws: upload it only when it did. A ranged bind copies only
       * the rows the program reads; the rest of a new block is whatever the ring
-@@ -8461,7 +8944,9 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
+@@ -8461,7 +8955,9 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
          const u32 lo = s_e2.vs_lo, nr = s_e2.vs_n, tb = s_e2.vs_tail_bytes;
          d = vk_ring_alloc(&s_uring, VK_ENG_VPCONST_BYTES, ua, &vsoff);
          if (!d) return;
@@ -1740,7 +1842,7 @@ index 6fef3b01..5d497759 100644
          memcpy(d + tail_at, s_e2.vs_tail, tb);
          s_e2.vs_last_ok = 0;
      } else if (s_e2.vs_last_ok && s_e2.vs_bytes == s_e2.vs_last_bytes &&
-@@ -8481,6 +8966,7 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
+@@ -8481,6 +8977,7 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
      if (!d) return;
      memcpy(d, s_e2.ps_cpu, s_e2.ps_bytes);
      if (s_e2.ps_bytes < ps_range) memset(d + s_e2.ps_bytes, 0, ps_range - s_e2.ps_bytes);
@@ -1748,7 +1850,16 @@ index 6fef3b01..5d497759 100644
      VK_DP(1);
      const VkDescriptorSet dp_last = s_e2.last_set;
      VkDescriptorSet set = vk_eng_descriptor_set(ps_range);
-@@ -8584,6 +9070,17 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
+@@ -8563,7 +9060,7 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
+     pvkCmdSetScissor(s_vk.cmd, 0, 1, &sc);
+     pvkCmdSetStencilReference(s_vk.cmd, VK_STENCIL_FACE_FRONT_AND_BACK, s_e2.stencil_ref & 0xFFu);
+     /* The slope term is per pixel, and a scaled pixel sees 1/N of the slope. */
+-    pvkCmdSetDepthBias(s_vk.cmd, s_e2.bias_const, 0.0f, s_e2.bias_slope * (float)tsc);
++    vk_depth_bias(s_vk.cmd, s_e2.bias_const, s_e2.bias_slope * (float)tsc);
+     if (s_vk.depth_bounds_ok) pvkCmdSetDepthBounds(s_vk.cmd, s_e2.bounds_min, s_e2.bounds_max);
+     const u32 dyn[2] = { (u32)vsoff, (u32)psoff };
+     pvkCmdBindDescriptorSets(s_vk.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_e2.pipe_layout,
+@@ -8584,6 +9081,17 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
          pvkCmdDraw(s_vk.cmd, segs ? index_count : vertex_count, 1, 0, 0);
      }
      if (zq < VK_ZP_QUERIES) pvkCmdEndQuery(s_vk.cmd, s_zp.pool, zq);
@@ -1766,7 +1877,7 @@ index 6fef3b01..5d497759 100644
      vk_op_end();
      if (dpt) { VK_DP(4); s_dp_n++; vk_dp_report(); }
  #undef VK_DP
-@@ -8659,11 +9156,45 @@ static void vk_eng_zpass_clear(void* user)
+@@ -8659,11 +9167,45 @@ static void vk_eng_zpass_clear(void* user)
  }
  /* GET_REPORT(ZPASS): the count so far goes to `dst` (the guest's 16-byte
   * record, host address) when this batch completes. Returns 0 when it will. */
@@ -1812,7 +1923,7 @@ index 6fef3b01..5d497759 100644
      s_zp.rep[s_zp.nrep].dst = (u8*)dst;
      s_zp.rep[s_zp.nrep].base = s_zp.base;
      s_zp.rep[s_zp.nrep].first = s_zp.first;
-@@ -8694,6 +9225,1022 @@ static u32 vk_eng_depth_snapshot_rgba8_guest(void* user, u32 depth, u32 w, u32 h
+@@ -8694,6 +9236,1022 @@ static u32 vk_eng_depth_snapshot_rgba8_guest(void* user, u32 depth, u32 w, u32 h
  static u32 vk_eng_res_scale(void* user) { (void)user; return vk_res_scale(); }
  static u32 vk_eng_target_scale(void* user, u32 w, u32 h) { (void)user; return vk_target_scale(w, h); }
  
@@ -1909,7 +2020,7 @@ index 6fef3b01..5d497759 100644
 +    pvkCmdBindPipeline(s_vk.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, D->pipe);
 +    pvkCmdSetViewport(s_vk.cmd, 0, 1, &D->vp); pvkCmdSetScissor(s_vk.cmd, 0, 1, &D->sc);
 +    pvkCmdSetStencilReference(s_vk.cmd, VK_STENCIL_FACE_FRONT_AND_BACK, D->stencil);
-+    pvkCmdSetDepthBias(s_vk.cmd, D->bc, 0.0f, D->bs);
++    vk_depth_bias(s_vk.cmd, D->bc, D->bs);
 +    if (s_vk.depth_bounds_ok) pvkCmdSetDepthBounds(s_vk.cmd, D->b0, D->b1);
 +    const u32 dyn[2] = { vsoff, psoff };
 +    pvkCmdBindDescriptorSets(s_vk.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_e2.pipe_layout, 0, 1, &D->set, 2, dyn);
@@ -2008,7 +2119,7 @@ index 6fef3b01..5d497759 100644
 +    pvkCmdBindPipeline(X->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, D->pipe);
 +    pvkCmdSetViewport(X->cb, 0, 1, &D->vp); pvkCmdSetScissor(X->cb, 0, 1, &D->sc);
 +    pvkCmdSetStencilReference(X->cb, VK_STENCIL_FACE_FRONT_AND_BACK, D->stencil);
-+    pvkCmdSetDepthBias(X->cb, D->bc, 0.0f, D->bs);
++    vk_depth_bias(X->cb, D->bc, D->bs);
 +    if (s_vk.depth_bounds_ok) pvkCmdSetDepthBounds(X->cb, D->b0, D->b1);
 +    const u32 dyn[2] = { vsoff, psoff };
 +    pvkCmdBindDescriptorSets(X->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, s_e2.pipe_layout, 0, 1, &D->set, 2, dyn);
@@ -2835,7 +2946,7 @@ index 6fef3b01..5d497759 100644
  static const rsx_draw_backend s_vk_engine_backend = {
      .user                 = NULL,
      .init                 = vk_eng_init,
-@@ -8703,33 +10250,33 @@ static const rsx_draw_backend s_vk_engine_backend = {
+@@ -8703,33 +10261,33 @@ static const rsx_draw_backend s_vk_engine_backend = {
      .texture_reserve      = vk_eng_texture_reserve,
      .texture_create_at    = vk_eng_texture_create_at,
      .texture_build        = vk_eng_texture_build,
@@ -2886,7 +2997,7 @@ index 6fef3b01..5d497759 100644
      .pipeline_create      = vk_eng_pipeline_create,
      .pipeline_release     = vk_eng_pipeline_release,
      .bind_targets         = vk_eng_bind_targets,
-@@ -8757,13 +10304,13 @@ static const rsx_draw_backend s_vk_engine_backend = {
+@@ -8757,13 +10315,13 @@ static const rsx_draw_backend s_vk_engine_backend = {
      .zpass_clear          = vk_eng_zpass_clear,
      .zpass_report         = vk_eng_zpass_report,
      .draw                 = vk_eng_draw,
@@ -2904,7 +3015,41 @@ index 6fef3b01..5d497759 100644
  };
  
  static rsx_backend s_vulkan_backend = {
-@@ -8996,7 +10543,7 @@ void rsx_vulkan_backend_shutdown(void)
+@@ -8839,7 +10397,7 @@ static int vk_init_all(u32 width, u32 height, const char* title)
+     VkDeviceQueueCreateInfo qci = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
+                                     .queueFamilyIndex = s_vk.queue_family,
+                                     .queueCount = 1, .pQueuePriorities = &prio };
+-    static const char* dev_exts[] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
++    const char* dev_exts[2]; u32 next = 0; if (s_vk.windowed) dev_exts[next++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+     /* DXT (BC1-3) is how PS3 titles ship most textures; Vulkan gates it
+      * behind a feature, enabled only when the device reports it. */
+     VkPhysicalDeviceFeatures have, want;
+@@ -8875,13 +10433,21 @@ static int vk_init_all(u32 width, u32 height, const char* title)
+         s_esamp_cap = lim > 256 + 64 ? lim - 256 : 64;
+         if (s_esamp_cap > VK_ENG_SAMP_CACHE) s_esamp_cap = VK_ENG_SAMP_CACHE;
+     }
+-    VkDeviceCreateInfo dci = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
++    VkPhysicalDeviceDepthBiasControlFeaturesEXT dbc = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_BIAS_CONTROL_FEATURES_EXT, .depthBiasControl = VK_TRUE, .leastRepresentableValueForceUnormRepresentation = VK_TRUE };
++    int unorm_bias = 0;
++#ifdef __PROSPERO__      /* the PS5's driver has both features; elsewhere they would have to be asked for */
++    { const char* e = getenv("MS_BIASUNORM"); unorm_bias = !(e && e[0] == '0') && vk_has_device_extension(s_vk.phys, VK_EXT_DEPTH_BIAS_CONTROL_EXTENSION_NAME); }
++    if (unorm_bias) dev_exts[next++] = VK_EXT_DEPTH_BIAS_CONTROL_EXTENSION_NAME;
++#endif
++    VkDeviceCreateInfo dci = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = unorm_bias ? &dbc : NULL,
+                                .queueCreateInfoCount = 1, .pQueueCreateInfos = &qci,
+-                               .enabledExtensionCount = s_vk.windowed ? 1u : 0u,
+-                               .ppEnabledExtensionNames = s_vk.windowed ? dev_exts : NULL,
++                               .enabledExtensionCount = next,
++                               .ppEnabledExtensionNames = next ? dev_exts : NULL,
+                                .pEnabledFeatures = &want };
+     VK_CHECK(pvkCreateDevice(s_vk.phys, &dci, NULL, &s_vk.device), "vkCreateDevice");
+     if (vk_load_device_functions()) return -1;
++    if (unorm_bias) s_bias2 = (PFN_vkCmdSetDepthBias2EXT)pvkGetDeviceProcAddr(s_vk.device, "vkCmdSetDepthBias2EXT");
++    VK_LOG("engine: depth offset in %s steps\n", s_bias2 ? "24-bit" : "floating point");
+     vk_pcache_init();
+     if (s_vk.windowed && vk_load_wsi_device_functions())
+         vk_window_drop("the driver has no swapchain functions");
+@@ -8996,7 +10562,7 @@ void rsx_vulkan_backend_shutdown(void)
      }
      if (s_vk.windowed || s_vk.window) vk_window_drop(NULL);
      if (s_vk.device) {
@@ -2914,7 +3059,7 @@ index 6fef3b01..5d497759 100644
          vk_pcache_shutdown();
          vk_post_shutdown();
 diff --git a/runtime/memory/guest_mem_atomic.h b/runtime/memory/guest_mem_atomic.h
-index 20976900..d0dd0af6 100644
+index 2097690..d0dd0af 100644
 --- a/runtime/memory/guest_mem_atomic.h
 +++ b/runtime/memory/guest_mem_atomic.h
 @@ -81,6 +81,9 @@ static inline void gm_copy_from(void* dst, const uint8_t* g, size_t n)
@@ -2927,9 +3072,9 @@ index 20976900..d0dd0af6 100644
      for (; i < n && (((uintptr_t)(g + i)) & 7u); i++) d[i] = gm_load8(g + i);
  #ifdef GM_COPY_SSE
      if (i + 8 <= n && (((uintptr_t)(g + i)) & 15u)) {
-diff --git a/runtime/memory/ps5_guest_arena.h b/runtime/memory/ps5_guest_arena.h
+diff --git b/runtime/memory/ps5_guest_arena.h b/runtime/memory/ps5_guest_arena.h
 new file mode 100644
-index 00000000..3a84e3e3
+index 0000000..3a84e3e
 --- /dev/null
 +++ b/runtime/memory/ps5_guest_arena.h
 @@ -0,0 +1,54 @@
@@ -2988,7 +3133,7 @@ index 00000000..3a84e3e3
 +}
 +#endif
 diff --git a/runtime/platform/guest_vm.h b/runtime/platform/guest_vm.h
-index 7b71868b..03aa3d67 100644
+index 7b71868..03aa3d6 100644
 --- a/runtime/platform/guest_vm.h
 +++ b/runtime/platform/guest_vm.h
 @@ -34,6 +34,9 @@
@@ -3010,9 +3155,9 @@ index 7b71868b..03aa3d67 100644
  #else
      uint8_t* raw = (uint8_t*)mmap(NULL, size + align, PROT_READ | PROT_WRITE,
                                    MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-diff --git a/runtime/platform/spin_nap.h b/runtime/platform/spin_nap.h
+diff --git b/runtime/platform/spin_nap.h b/runtime/platform/spin_nap.h
 new file mode 100644
-index 00000000..c25e6a69
+index 0000000..c25e6a6
 --- /dev/null
 +++ b/runtime/platform/spin_nap.h
 @@ -0,0 +1,21 @@
@@ -3038,7 +3183,7 @@ index 00000000..c25e6a69
 +}
 +#endif
 diff --git a/runtime/platform/win32_compat.c b/runtime/platform/win32_compat.c
-index 11a74804..5430ae78 100644
+index 11a7480..5430ae7 100644
 --- a/runtime/platform/win32_compat.c
 +++ b/runtime/platform/win32_compat.c
 @@ -62,6 +62,8 @@
@@ -3051,7 +3196,7 @@ index 11a74804..5430ae78 100644
  
  /* ---------------------------------------------------------------------------
 diff --git a/runtime/platform/win32_compat.h b/runtime/platform/win32_compat.h
-index 30538f14..8b8c6765 100644
+index 30538f1..8b8c676 100644
 --- a/runtime/platform/win32_compat.h
 +++ b/runtime/platform/win32_compat.h
 @@ -459,6 +459,16 @@ typedef void*  SRWLOCK;
@@ -3106,7 +3251,7 @@ index 30538f14..8b8c6765 100644
  static inline void ps3__srw_lock_x  (void* l) { AcquireSRWLockExclusive((SRWLOCK*)l); }
  static inline void ps3__srw_unlock_s(void* l) { ReleaseSRWLockShared((SRWLOCK*)l); }
 diff --git a/runtime/ppu/ppu_context.h b/runtime/ppu/ppu_context.h
-index 34ca4b85..8d6bf872 100644
+index 34ca4b8..8d6bf87 100644
 --- a/runtime/ppu/ppu_context.h
 +++ b/runtime/ppu/ppu_context.h
 @@ -98,6 +98,9 @@ typedef struct ppu_context {
@@ -3120,7 +3265,7 @@ index 34ca4b85..8d6bf872 100644
  
  /* ---------------------------------------------------------------------------
 diff --git a/runtime/ppu/ppu_loader.cpp b/runtime/ppu/ppu_loader.cpp
-index de45bc63..30ec24c7 100644
+index de45bc6..30ec24c 100644
 --- a/runtime/ppu/ppu_loader.cpp
 +++ b/runtime/ppu/ppu_loader.cpp
 @@ -20,6 +20,7 @@
@@ -3240,7 +3385,7 @@ index de45bc63..30ec24c7 100644
  }
  
 diff --git a/runtime/ppu/ppu_sysprx.cpp b/runtime/ppu/ppu_sysprx.cpp
-index 0b78baeb..ff3e8539 100644
+index 0b78bae..ff3e853 100644
 --- a/runtime/ppu/ppu_sysprx.cpp
 +++ b/runtime/ppu/ppu_sysprx.cpp
 @@ -11,6 +11,7 @@
@@ -3271,7 +3416,7 @@ index 0b78baeb..ff3e8539 100644
          if (n == 200000) {
              unsigned long owner = spin_owner_of(ea);
 diff --git a/runtime/spu/spu_channels.c b/runtime/spu/spu_channels.c
-index df746cc0..ae3efd2c 100644
+index df746cc..ae3efd2 100644
 --- a/runtime/spu/spu_channels.c
 +++ b/runtime/spu/spu_channels.c
 @@ -13,6 +13,7 @@
@@ -3387,7 +3532,7 @@ index df746cc0..ae3efd2c 100644
            if (lsa >= spu_diff_cut()) return NULL; } }
      /* Read once: the interpreter calls this on every step it may rejoin at. */
 diff --git a/runtime/spu/spu_coherency.c b/runtime/spu/spu_coherency.c
-index bebea2a7..11f101e6 100644
+index bebea2a..11f101e 100644
 --- a/runtime/spu/spu_coherency.c
 +++ b/runtime/spu/spu_coherency.c
 @@ -94,6 +94,16 @@ static inline void ll_pause(void)
@@ -3506,7 +3651,7 @@ index bebea2a7..11f101e6 100644
          if (!c) continue;
          if (spu_resv_break(c, line)) {        /* lost: PUTLLC must fail */
 diff --git a/runtime/spu/spu_cold.c b/runtime/spu/spu_cold.c
-index 055cae6b..7324652d 100644
+index 055cae6..7324652 100644
 --- a/runtime/spu/spu_cold.c
 +++ b/runtime/spu/spu_cold.c
 @@ -286,3 +286,76 @@ void spu_cold_dispatch(spu_cold_args* p)
@@ -3587,7 +3732,7 @@ index 055cae6b..7324652d 100644
 +}
 +#endif
 diff --git a/runtime/spu/spu_context.h b/runtime/spu/spu_context.h
-index 774984e1..9b0c3232 100644
+index 774984e..9b0c323 100644
 --- a/runtime/spu/spu_context.h
 +++ b/runtime/spu/spu_context.h
 @@ -338,6 +338,7 @@ typedef struct spu_context {
@@ -3599,7 +3744,7 @@ index 774984e1..9b0c3232 100644
       * Each mapping records which translated image owns that local-store span. */
      struct {
 diff --git a/runtime/spu/spu_dma.h b/runtime/spu/spu_dma.h
-index 3428c7af..e9007643 100644
+index 3428c7a..e900764 100644
 --- a/runtime/spu/spu_dma.h
 +++ b/runtime/spu/spu_dma.h
 @@ -281,8 +281,8 @@ static inline int mfc_do_transfer_fast(spu_context* spu, uint32_t lsa, uint64_t
@@ -3614,7 +3759,7 @@ index 3428c7af..e9007643 100644
            if (spu_diff_dma(spu, lsa, (uint32_t)ea, size, cmd)) return 0;
        } }
 diff --git a/runtime/spu/spu_helpers.h b/runtime/spu/spu_helpers.h
-index 42d37eaa..af57f877 100644
+index 42d37ea..af57f87 100644
 --- a/runtime/spu/spu_helpers.h
 +++ b/runtime/spu/spu_helpers.h
 @@ -16,6 +16,9 @@
@@ -3718,7 +3863,7 @@ index 42d37eaa..af57f877 100644
      __asm__("" : "+x"(s));
      __m128i r = _mm_cvttps_epi32(_mm_castsi128_ps(s));
 diff --git a/runtime/spu/spu_workload.c b/runtime/spu/spu_workload.c
-index 228bc00c..2ff9cc8e 100644
+index 228bc00..2ff9cc8 100644
 --- a/runtime/spu/spu_workload.c
 +++ b/runtime/spu/spu_workload.c
 @@ -5,6 +5,7 @@
@@ -3965,7 +4110,7 @@ index 228bc00c..2ff9cc8e 100644
          (unsigned long long)fp, args_ea, image_id);
      if (args_ea) { extern uint8_t* vm_base; const uint8_t* c = vm_base + args_ea;
 diff --git a/runtime/spu/spurs_job.c b/runtime/spu/spurs_job.c
-index 6f89419b..0ca229eb 100644
+index 6f89419..0ca229e 100644
 --- a/runtime/spu/spurs_job.c
 +++ b/runtime/spu/spurs_job.c
 @@ -653,7 +653,7 @@ static void spurs_job_dump_stuck(const spurs_job_stage* st, int image_id)
@@ -3978,7 +4123,7 @@ index 6f89419b..0ca229eb 100644
      const int k = __atomic_fetch_add(&n, 1, __ATOMIC_RELAXED);
      if (k >= 8) return;
 diff --git a/runtime/syscalls/sys_timer.c b/runtime/syscalls/sys_timer.c
-index 95fabcc6..0f7e01b5 100644
+index 95fabcc..0f7e01b 100644
 --- a/runtime/syscalls/sys_timer.c
 +++ b/runtime/syscalls/sys_timer.c
 @@ -142,6 +142,7 @@ static void write_be64(uint32_t addr, uint64_t val)

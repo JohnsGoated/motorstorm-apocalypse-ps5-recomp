@@ -61,3 +61,7 @@ SOFTWARE.
 ## minimp3
 
 `port/minimp3.h`, unchanged, from https://github.com/lieff/minimp3. Its author gave it to the public domain (CC0 1.0).
+
+## RecompTrophy
+
+`port/trophy_progress.c` is copied from https://github.com/cptlamarca/RecompTrophy (commit f78630c, GPL-3.0), with one fix: the set's extra groups are cleared, not copied from the other game. `port/trophy_relay.c` and `port/ps5_trophies.c` are written after its `relay.c`, `watcher.c` and trophy set tools. What it knows about the console's trophy file comes from Trophy Manager (https://github.com/kauansilvalopes/trophy). The licence text is in `LICENSE`.
