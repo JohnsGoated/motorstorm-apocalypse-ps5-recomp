@@ -450,7 +450,7 @@ index 25105ba..e7ace05 100644
      return r;
  }
 diff --git a/libs/video/rsx_draw_engine.c b/libs/video/rsx_draw_engine.c
-index 22499d8..35abddc 100644
+index 22499d8..e0199f4 100644
 --- a/libs/video/rsx_draw_engine.c
 +++ b/libs/video/rsx_draw_engine.c
 @@ -159,12 +159,14 @@ static u32 s_surf_clock;
@@ -598,7 +598,30 @@ index 22499d8..35abddc 100644
  #include <pthread.h>
  #include <sched.h>
  #include <unistd.h>
-@@ -4887,6 +4923,26 @@ static int eng_zview_on(void)
+@@ -3901,7 +3937,7 @@ static void eng_drawtrace(u32 pipeline, const u32* targets, u32 n_targets, u32 n
+                 rsx_dsp_reg(&g.rsx, 0x0350), rsx_dsp_reg(&g.rsx, 0x0354), rsx_dsp_reg(&g.rsx, 0x0358),
+                 rsx_dsp_reg(&g.rsx, 0x035C), rsx_dsp_reg(&g.rsx, 0x0360), rsx_dsp_reg(&g.rsx, 0x0364)); } }
+     const int keep = dir[0] && (ranged ? (d >= dfirst && d <= dlast)
+-                                : tfilt_on ? (n_targets && g.surfaces[targets[0]].offset == tfilt)
++                                : tfilt_on ? (n_targets && g.surfaces[targets[0]].offset == tfilt && (!getenv("PS3RECOMP_ENG_DRAWTRACE_BLEND") || rsx_dsp_reg(&g.rsx, 0x0310)))
+                                            : n <= 12);
+     /* TEX_COORD_CONTROL (0x0B40 + 4i): bit 0 makes texcoord i 2D, its z and
+      * w read 0 and the fragment's w. Not modelled; log where it is set. */
+@@ -4009,7 +4045,12 @@ static void eng_drawtrace(u32 pipeline, const u32* targets, u32 n_targets, u32 n
+             fprintf(stderr, "[rsx drawtrace] d%u   vc%u = %g %g %g %g\n", d, r, v[0], v[1], v[2], v[3]);
+         }
+     }
+-    if (n <= 12) {
++    if (n > 12 && getenv("PS3RECOMP_ENG_DRAWTRACE_BLEND") && keep)
++        for (u32 r = 30; r < 60; r++) {
++            float v[4]; memcpy(v, g.rsx.constants[r], 16);
++            fprintf(stderr, "[rsx drawtrace] d%u   vc%u = %g %g %g %g\n", d, r, v[0], v[1], v[2], v[3]);
++        }
++    if (n <= 12 || (getenv("PS3RECOMP_ENG_DRAWTRACE_BLEND") && keep)) {
+         const float* c = (const float*)g.fp_cb;
+         const u32 nc = g.fp_constants ? g.fp_constants->count : 0u;
+         fprintf(stderr, "[rsx drawtrace] d%u   fp constants %u\n", d, nc);
+@@ -4887,6 +4928,26 @@ static int eng_zview_on(void)
      if (on < 0) { const char* e = getenv("PS3RECOMP_ENG_ZVIEW"); on = e && e[0] == '1'; }
      return on;
  }
@@ -625,7 +648,7 @@ index 22499d8..35abddc 100644
  static int eng_own_rect_on(void)
  {
      static int on = -1;
-@@ -5024,6 +5080,7 @@ static u32 sink_bind_textures(const u32* target_slots, u32 n_targets,
+@@ -5024,6 +5085,7 @@ static u32 sink_bind_textures(const u32* target_slots, u32 n_targets,
           * which never sees GPU-rendered pixels. */
          if (sampled < 0 && own_slot >= 0 && g.be->color_snapshot && (eng_fp_tex_mask() >> u & 1u)) {
              const u64 tx0 = eng_ds_enabled() ? eng_ds_now() : 0;
@@ -633,7 +656,7 @@ index 22499d8..35abddc 100644
              const u32 snap = g.be->color_snapshot(g.be->user, g.surfaces[own_slot].handle);
              if (tx0) { ds.ns_tx[0] += eng_ds_now() - tx0; ds.n_tx[0]++; }
              if (snap) {
-@@ -5063,6 +5120,7 @@ static u32 sink_bind_textures(const u32* target_slots, u32 n_targets,
+@@ -5063,6 +5125,7 @@ static u32 sink_bind_textures(const u32* target_slots, u32 n_targets,
                      t.width > os->w || t.height > os->h ||
                      (tpitch && os->guest_pitch && tpitch != os->guest_pitch))
                      continue;
@@ -641,7 +664,7 @@ index 22499d8..35abddc 100644
                  const u32 snap = g.be->color_snapshot_rect(g.be->user, os->handle, t.width, t.height);
                  if (!snap) continue;
                  /* The non-own path's cache of the same backend copy is stale now. */
-@@ -5081,8 +5139,18 @@ static u32 sink_bind_textures(const u32* target_slots, u32 n_targets,
+@@ -5081,8 +5144,18 @@ static u32 sink_bind_textures(const u32* target_slots, u32 n_targets,
              const u32 tpitch = (t.format & 0x20u) ? t.pitch : 0u;   /* LN bit: a linear texture */
              if (t.width <= ss->w && t.height <= ss->h && (t.width < ss->w || t.height < ss->h) &&
                  (!tpitch || !ss->guest_pitch || tpitch == ss->guest_pitch)) {
@@ -660,7 +683,7 @@ index 22499d8..35abddc 100644
                      ss->rect_snap = g.be->color_snapshot_rect(g.be->user, ss->handle, t.width, t.height);
                      ss->rect_of = ss->handle; ss->rect_stamp = ss->stamp;
                      ss->rect_w = t.width; ss->rect_h = t.height;
-@@ -5122,6 +5190,7 @@ static u32 sink_bind_textures(const u32* target_slots, u32 n_targets,
+@@ -5122,6 +5195,7 @@ static u32 sink_bind_textures(const u32* target_slots, u32 n_targets,
                       * written by this draw), its corner by scaled coordinates;
                       * a comparison unit only when nothing needs scaling. */
                      eng_zdepth* z = &g.zdepths[i];
@@ -668,7 +691,7 @@ index 22499d8..35abddc 100644
                      if (eng_zview_on() && g.be->depth_view && z->handle && z->had_write) {
                          u32 ww, hh;
                          eng_zdepth_want(z, t.width, t.height, &ww, &hh);
-@@ -5778,6 +5847,7 @@ static void sink_end_draw(void)
+@@ -5778,6 +5852,7 @@ static void sink_end_draw(void)
          const u32 braw = rsx_dsp_reg(&g.rsx, M_POLY_OFFSET_BIAS);
          float sf, bf;
          memcpy(&sf, &sraw, 4); memcpy(&bf, &braw, 4);
@@ -676,7 +699,7 @@ index 22499d8..35abddc 100644
          g.be->set_depth_bias(g.be->user, rs.poly_offset_fill ? sf : 0.0f, rs.poly_offset_fill ? bf : 0.0f);
          /* PS3RECOMP_ENG_BIASLOG=1: each distinct (zeta, fill, scale, bias,
           * depth func, clamp) a draw uses. */
-@@ -5788,8 +5858,8 @@ static void sink_end_draw(void)
+@@ -5788,8 +5863,8 @@ static void sink_end_draw(void)
                                ((u64)rs.poly_offset_fill << 63) ^ ((u64)rs.depth_func << 40) ^ ((u64)rs.depth_clamp << 62);
                u32 k = 0; while (k < ns && seen[k] != key) k++;
                if (k == ns && ns < 64) { seen[ns++] = key;
@@ -687,7 +710,7 @@ index 22499d8..35abddc 100644
      }
      if (g.be->zpass_count)
          g.be->zpass_count(g.be->user, (int)(rsx_dsp_reg(&g.rsx, M_ZPASS_COUNT_ENABLE) & 1u));
-@@ -6253,6 +6323,7 @@ static void eng_present(u32 buffer_id)
+@@ -6253,6 +6328,7 @@ static void eng_present(u32 buffer_id)
      { extern void ps3_causal_spin(const char*, int*); static int us = -1; ps3_causal_spin("PS3_CAUSAL_RSX_US", &us); }
      if (!g.ready) return;
      const u32 target = eng_present_surface(buffer_id);
@@ -695,7 +718,7 @@ index 22499d8..35abddc 100644
      if (target == ENG_INVALID) return;
      if (getenv("PS3RECOMP_METAL_FRAME_DUMP") && g.frames % 120 == 0) {
          u32 current = eng_current_surface();
-@@ -6459,6 +6530,17 @@ presented:;
+@@ -6459,6 +6535,17 @@ presented:;
              fprintf(stderr, "[rsx engine] world frame %u at frame %u\n", s_world_frames, g.frames);
      }
      g.frames++;
@@ -713,6 +736,158 @@ index 22499d8..35abddc 100644
      g_rsx_engine_frame = g.frames;
      s_bind_epoch++;          /* a new frame is a new pass, same targets or not */
      eng_ds_frame_end(g.guest_draws);
+diff --git a/libs/video/rsx_fp_decompiler.c b/libs/video/rsx_fp_decompiler.c
+index 688d03e..d5723f4 100644
+--- a/libs/video/rsx_fp_decompiler.c
++++ b/libs/video/rsx_fp_decompiler.c
+@@ -339,6 +339,7 @@ typedef struct {
+     int half;
+     int negate;
+     int abs;
++    int prec;       /* clamp of the value read: 2 = -2..2, 3 = -1..1, 4 = 0..1 */
+     char swz[5];    /* e.g. "xyzw" */
+ } Src;
+ 
+@@ -350,6 +351,7 @@ static void decode_src(u32 w, int abs_bit, Src* s)
+     s->half   = (w & FP_SRC_HALF) ? 1 : 0;
+     s->negate = (w & FP_SRC_NEGATE) ? 1 : 0;
+     s->abs    = abs_bit ? 1 : 0;
++    s->prec   = 0;
+     for (int i = 0; i < 4; i++)
+         s->swz[i] = comp[(w >> (FP_SRC_SWZ_SHIFT + 2 * i)) & 3];
+     s->swz[4] = '\0';
+@@ -417,9 +419,13 @@ static void emit_src(const Src* s, u32 input_src, int persp, const float* k, int
+     char swz[160];
+     snprintf(swz, sizeof(swz), "(%s).%s", base, s->swz);
+ 
++    /* The 0..1 clamp comes before abs, the others after it; negate is last (RPCS3 FragmentProgramDecompiler::GetSRC). */
+     const char* pre = "";
+     const char* post = "";
+     if (s->abs)    { pre = "abs("; post = ")"; }
++    if (s->prec == 4)      { pre = s->abs ? "abs(saturate(" : "saturate("; post = s->abs ? "))" : ")"; }
++    else if (s->prec == 3) { pre = s->abs ? "clamp(abs(" : "clamp("; post = s->abs ? "), -1.0, 1.0)" : ", -1.0, 1.0)"; }
++    else if (s->prec == 2) { pre = s->abs ? "clamp(abs(" : "clamp("; post = s->abs ? "), -2.0, 2.0)" : ", -2.0, 2.0)"; }
+     if (s->negate) snprintf(buf, bufsz, "-(%s%s%s)", pre, swz, post);
+     else           snprintf(buf, bufsz, "%s%s%s", pre, swz, post);
+ }
+@@ -717,12 +723,14 @@ static void rsx_fp_alias_sync(Out* o, u64 pairs, u32 idx, int half, const char*
+     if (half) {
+         const u32 n = idx >> 1;
+         if (n >= 24 || !((pairs >> n) & 1u)) return;
+-        const char* rc = (idx & 1u) ? "zw" : "xy";
+-        snprintf(buf, sizeof buf,
+-                 "    r[%u].%s = float2(asfloat(f32tof16(h[%u].x) | (f32tof16(h[%u].y) << 16)),"
+-                 " asfloat(f32tof16(h[%u].z) | (f32tof16(h[%u].w) << 16)));\n",
+-                 n, rc, idx, idx, idx, idx);
+-        out_puts(o, buf);
++        /* Only the component this write touched: the other holds a 32-bit value whose halves, taken apart and put together again, may not come
++         * back the same (a half with a NaN's or a denormal's bits). */
++        for (int c = 0; c < 2; c++) {
++            if (!strchr(m, "xz"[c]) && !strchr(m, "yw"[c])) continue;
++            snprintf(buf, sizeof buf, "    r[%u].%c = asfloat(f32tof16(h[%u].%c) | (f32tof16(h[%u].%c) << 16));\n",
++                     n, "xyzw"[(idx & 1u) * 2u + (u32)c], idx, "xz"[c], idx, "yw"[c]);
++            out_puts(o, buf);
++        }
+     } else {
+         if (idx >= 24 || !((pairs >> idx) & 1u)) return;
+         static const char* hc[4] = { "xy", "zw", "xy", "zw" };
+@@ -926,7 +934,20 @@ static int rsx_fp_decompile_internal(
+         Src s0, s1, s2;
+         decode_src(w1, w1 & FP_SRC0_ABS, &s0);
+         decode_src(w2, w2 & FP_SRC1_ABS, &s1);
+-        decode_src(w3, 0,                &s2);
++        decode_src(w3, is_branch ? 0 : (w3 & FP_SRC1_ABS), &s2);
++        /* Clamps the compiler folded into a read (SRC1 bits 19-27, three a source) and into the result (OPDEST bits 22-23, below), as RPCS3 reads
++         * them. MotorStorm Apocalypse's car dirt counts on one: its shadow fade is below zero near the camera, and unclamped the sun's light was
++         * taken away from dirt in the shade, which left it blue. A colour input is clamped already; the facing and texcoords past the tenth are
++         * not numbers to clamp. PS3RECOMP_FP_PREC=0: ignored, as before. */
++        static int prec_on = -1; if (prec_on < 0) { const char* e = getenv("PS3RECOMP_FP_PREC"); prec_on = !(e && e[0] == '0'); }
++        if (prec_on && !is_branch) {
++            Src* const ss[3] = { &s0, &s1, &s2 };
++            for (int i = 0; i < 3; i++) {
++                const u32 q = (w2 >> (19 + 3 * i)) & 7u;
++                if (q >= 2u && q <= 4u && ss[i]->type != 3u &&
++                    !(ss[i]->type == FP_REG_TYPE_INPUT && (input_src == 1u || input_src == 2u || input_src >= 0xEu))) ss[i]->prec = (int)q;
++            }
++        }
+ 
+         /* Inline constant: any CONST source pulls the next 16 bytes as a
+          * float4 literal and advances past it. */
+@@ -1329,6 +1350,12 @@ static int rsx_fp_decompile_internal(
+             dest_mask(w0, m);
+ 
+             const char* sat = (w0 & FP_OUT_SAT) ? " _v = saturate(_v);" : "";
++            if (!(w0 & FP_OUT_SAT) && has_dest && prec_on)
++                switch (opcode) {
++                case OP_NRM: case OP_MAX: case OP_MIN: case OP_COS: case OP_SIN: case OP_RFL: case OP_FRC: case OP_LIT: case OP_LIF: case OP_LG2: break;
++                default: { const u32 q = (w0 >> 22) & 3u;
++                           if (q == 2u) sat = " _v = clamp(_v, -2.0, 2.0);"; else if (q == 3u) sat = " _v = clamp(_v, -1.0, 1.0);"; }
++                }
+             /* NV40 per-instruction result-scale modifier (SRC1 word bits
+              * 28-30): 1/2/3 = *2/*4/*8, 5/6/7 = /2//4//8; applied to the
+              * result BEFORE saturate (RPCS3 FragmentProgramDecompiler.cpp
+@@ -1522,12 +1549,29 @@ static int rsx_fp_decompile_internal(
+      * BOTTOM (0 otherwise) and a pixel-center bias in fp_alpha.z (-0.5 for INTEGER
+      * centers, 0 for HALF). A backend that leaves both 0 gets the host position. */
+     if (strstr(o.p, "_rsx_wpos(")) {
++        /* A shadow lookup that shifts its samples on every other pixel (frac((x, x + y) / 2)) means whole pixels: in guest pixels of a larger
++         * picture the shift grows in thirds and the shadow's edge turns into a saw. Such a program counts the image's own pixels; one that makes
++         * a texture coordinate of WPOS multiplies it and keeps the guest's. PS3RECOMP_FP_DITHER=0: as before. */
++        const char* const dw = strstr(o.p, "_rsx_wpos("); const char* const de = getenv("PS3RECOMP_FP_DITHER");
++        const int dither = wpos_scale && !(de && de[0] == '0') && !strstr(dw + 1, "_rsx_wpos(") && strstr(dw, "frac(") && strstr(dw, "rsx_shadow(") &&
++                           !strncmp(dw, "_rsx_wpos(input.position)).xyzw) + ((fp_constants[", 50);
++        if (dither) {
++            /* The sum of the shifted lookups: "dot(h[a], c.xxxx)", saturated, after the last of them. */
++            char* q = NULL; for (char* n = strstr(o.p, "rsx_shadow("); n; n = strstr(n + 1, "rsx_shadow(")) q = n;
++            q = q ? strstr(q, "(dot(((h[") : NULL;
++            char* const sat = q ? strstr(q, "_v = saturate(_v);") : NULL; char* const eol = q ? strchr(q, '\n') : NULL;
++            static const char quad[] = " _v = _rsx_quad(_v, input.position.xy);"; const size_t ql = sizeof quad - 1;
++            if (sat && eol && sat < eol && o.len + ql + 1 < o.cap) {
++                char* const at = sat + 18; memmove(at + ql, at, strlen(at) + 1); memcpy(at, quad, ql); o.len += (u32)ql;
++            }
++        }
+         if (buffered && port_api)
+             /* The port engine's convention: WPOS.y = y * fp_alpha.y +
+              * fp_alpha.z (scale -1 and bias = height for origin BOTTOM), and
+              * under RSX_FP_WPOS_SCALE xy first times fp_alpha.w, the guest
+              * pixels per image pixel of a backend that draws larger. */
+-            out_puts(&p, wpos_scale
++            out_puts(&p, dither
++                ? "#define _rsx_wpos(p) float4((p).x, (p).y * fp_alpha.y + fp_alpha.z, (p).z, (p).w)   // whole image pixels\n" : wpos_scale
+                 ? "#define _rsx_wpos(p) float4((p).x * fp_alpha.w, (p).y * fp_alpha.w * fp_alpha.y + fp_alpha.z, (p).z, (p).w)\n"
+                 : "#define _rsx_wpos(p) float4((p).x, (p).y * fp_alpha.y + fp_alpha.z, (p).z, (p).w)\n");
+         else
+@@ -1577,6 +1621,9 @@ static int rsx_fp_decompile_internal(
+             buffered_constant_count ? buffered_constant_count : 1u,
+             used_unnorm ? "    float4 rsx_texscale[16];\n" : "");
+         out_puts(&p, constants_decl);
++        /* What a shadow lookup shifted on every other pixel left as stripes: the mean of the pixel's 2x2 block. */
++        if (strstr(o.p, "_rsx_quad("))
++            out_puts(&p, "float4 _rsx_quad(float4 v, float2 p) { float2 s = 0.5 - frac(floor(p) * 0.5) * 2.0; v += ddx_fine(v) * s.x; return v + ddy_fine(v) * s.y; }\n");
+         /* A unit's coordinates through its rsx_texscale: texel coordinates
+          * (scale 1/size, plus a nearest-filter bias in zw), or a texture bound
+          * as the corner of a larger image (scale = the corner's share; zw then
+@@ -1678,6 +1725,20 @@ static int rsx_fp_decompile_internal(
+         out_puts(&p, "};\n"
+                      "PSOutput main(PSInput input) {\n");
+     }
++    /* A half-size layer (smoke, flames, soft shadow) enlarged by depth: the four nearest texels, weighted by whether the pixel is an odd or an even
++     * one, frac(pixel / 2) * 2. In a larger picture the interpolated pixel number has fractions, which the weights do not expect (they leave 0..1:
++     * specks along every edge), and the four texels lie several texels apart. So: the image's own pixel number, and the neighbours right next to it.
++     * PS3RECOMP_FP_UPSAMPLE=0: as before. */
++    if (wpos_scale && buffered && port_api) {
++        const char* const ue = getenv("PS3RECOMP_FP_UPSAMPLE");
++        const int first = strstr(o.p, "(((input.tc0).zwzz) + ((fp_constants[0]).xxxx)) / 2.0; r[0].xy = _v.xy") && strstr(o.p, "(frac((r[0]).xyzw)) * 2.0; h[0].xy = _v.xy");
++        const int second = strstr(o.p, "((input.tc0).xyzw); r[0].zw = _v.zw") && strstr(o.p, "(((r[0]).zwzz) * ((fp_constants[0]).xxxx)); r[2].xy = _v.xy") &&
++                           strstr(o.p, "(frac((r[2]).xyzw)) * 2.0; h[1].xy = _v.xy");
++        if ((first || second) && !(ue && ue[0] == '0') && strstr(o.p, "(input.tc1).zwzz).xy") && strstr(o.p, "(input.tc1).xwzw).xy") &&
++            strstr(o.p, "(input.tc1).zyzw).xy") && strstr(o.p, "(input.tc1).xyzw).xy"))
++            out_puts(&p, "    input.tc0.zw = floor(input.position.xy);\n"
++                         "    { float4 _c = (input.tc1.xyxy + input.tc1.zwzw) * 0.5; input.tc1 = _c + (input.tc1 - _c) * fp_alpha.w; }\n");
++    }
+ 
+     if (!o.ok || !p.ok) return -1;
+     if (o.len + p.len + 1 > out_size) return -1;
 diff --git a/libs/video/rsx_hitch.h b/libs/video/rsx_hitch.h
 index f28b048..642f699 100644
 --- a/libs/video/rsx_hitch.h
@@ -852,7 +1027,7 @@ index f798e89..99431dc 100644
          default:   /* RSX_VTX_TYPE_CMP32: one packed word, whatever the size */
              for (u32 i = 0; i < count; i++)
 diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
-index 6fef3b0..41ea241 100644
+index 6fef3b0..12ab929 100644
 --- a/libs/video/rsx_vulkan_backend.c
 +++ b/libs/video/rsx_vulkan_backend.c
 @@ -313,12 +313,129 @@ static int vk_load_wsi_instance_functions(void)
@@ -1443,16 +1618,20 @@ index 6fef3b0..41ea241 100644
      pthread_mutex_unlock(&s_vk_wsi_lock);
      if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) vk_swapchain_lost();
      else if (r != VK_SUCCESS) VK_LOG("vkQueuePresentKHR failed (VkResult %d)\n", (int)r);
-@@ -4196,6 +4438,8 @@ static u32 vk_target_scale(u32 gw, u32 gh)
+@@ -4196,6 +4438,12 @@ static u32 vk_target_scale(u32 gw, u32 gh)
          while (k > sc && 512u * k > s_max_dim) k--;
          return k;
      }
++    /* The small pictures the glow is blurred in (320x180 and below) keep the PS3's size: the blur takes its samples one to two of their pixels apart and
++     * counts on the filter to fill the gaps. Three times larger, the filter reaches too little and every light comes out as a grid of copies of itself.
++     * PS3RECOMP_SMALL_SCALE=n: another factor for them (99: as large as the rest). */
++    if (gw <= 320u && gh <= 192u) { static u32 ss; if (!ss) { const char* e = getenv("PS3RECOMP_SMALL_SCALE"); ss = e && atoi(e) > 0 ? (u32)atoi(e) : 1u; } return ss < sc ? ss : sc; }
 +    /* PS3RECOMP_SHADOW_SCALE=n: the shadow map (three times as high as it is wide) by its own factor. At 3 it is 27 million points, a sixth of the picture's time. */
 +    if (gh > 2u * gw && gw >= 512u) { static u32 ss; if (!ss) { const char* e = getenv("PS3RECOMP_SHADOW_SCALE"); ss = e && atoi(e) > 0 ? (u32)atoi(e) : 99u; } return ss < sc ? ss : sc; }
      return sc;
  }
  
-@@ -4703,6 +4947,7 @@ static void vk_eng_present(void* user, u32 surface)
+@@ -4703,6 +4951,7 @@ static void vk_eng_present(void* user, u32 surface)
      vk_cs_report();
      vk_stats_note(0, 0);
      (void)user;
@@ -1460,7 +1639,7 @@ index 6fef3b0..41ea241 100644
      vk_eng_obj* o = vk_eng_get(surface, VK_ENG_COLOR);
      /* Scaled, the window blit takes the surface itself at its full size: it
       * is recorded before this present's flush, which the surface outlives.
-@@ -4711,6 +4956,7 @@ static void vk_eng_present(void* user, u32 surface)
+@@ -4711,6 +4960,7 @@ static void vk_eng_present(void* user, u32 surface)
      s_vk.frame_img = full ? o->im.img : VK_NULL_HANDLE;
      s_vk.frame_w = full ? o->w : 0;
      s_vk.frame_h = full ? o->h : 0;
@@ -1468,7 +1647,7 @@ index 6fef3b0..41ea241 100644
      if (o && (!full || s_vk.dump_path) && !vk_op_begin()) {
          vk_barrier_image(o->im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL);
          vk_barrier_image(s_vk.color.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL);
-@@ -4735,7 +4981,7 @@ static void vk_eng_present(void* user, u32 surface)
+@@ -4735,7 +4985,7 @@ static void vk_eng_present(void* user, u32 surface)
          /* The tail goes to the GPU before the acquire, which can block on
           * the vblank. */
          vk_split();
@@ -1477,7 +1656,7 @@ index 6fef3b0..41ea241 100644
          /* Submitted, not waited on: the next frame records into the other
           * set while the GPU renders this one (vk_present_async). */
          vk_present_async();
-@@ -7044,6 +7290,209 @@ static struct {
+@@ -7044,6 +7294,209 @@ static struct {
      u32                   ps_range;
  } s_e2;
  
@@ -1687,7 +1866,7 @@ index 6fef3b0..41ea241 100644
  #define VK_ENG_DSETS 16384u
  
  /* Called by every flush: the rings start over and the sets go back. */
-@@ -7125,11 +7574,13 @@ static void vk_slot_finish_current(void)
+@@ -7125,11 +7578,13 @@ static void vk_slot_finish_current(void)
  {
      if (!s_cur_pending) return;
      const u64 t = vk_now_ns();
@@ -1702,7 +1881,7 @@ index 6fef3b0..41ea241 100644
      if (rsx_hs_on()) rsx_hs_add(HS_SLOT_WAIT, vk_now_ns() - t);
      s_cur_pending = 0;
      vk_batch_complete();
-@@ -7141,9 +7592,11 @@ static void vk_park_finish(void)
+@@ -7141,9 +7596,11 @@ static void vk_park_finish(void)
  {
      if (!s_park.pending) return;
      const u64 t = vk_now_ns();
@@ -1715,7 +1894,7 @@ index 6fef3b0..41ea241 100644
      if (rsx_hs_on()) rsx_hs_add(HS_SLOT_WAIT, vk_now_ns() - t);
      s_park.pending = 0;
      vk_slot_swap_data();
-@@ -7156,9 +7609,20 @@ static void vk_park_finish(void)
+@@ -7156,9 +7613,20 @@ static void vk_park_finish(void)
   * at the next present: a title reads its ZPASS reports (and the luminance)
   * out of guest memory a frame later, and that is when they should be there.
   * Polled every few dozen operations; no wait. */
@@ -1737,7 +1916,7 @@ index 6fef3b0..41ea241 100644
          vk_park_finish();
  }
  
-@@ -7180,12 +7644,13 @@ static int vk_present_async(void)
+@@ -7180,12 +7648,13 @@ static int vk_present_async(void)
      s_fr_flushes++;
      s_batch_flushes++;
      if (vk_submit_nowait()) {
@@ -1752,7 +1931,7 @@ index 6fef3b0..41ea241 100644
      s_cur_pending = 1;
      s_batch_ops = 0;
      s_chunk_ops = 0;
-@@ -7736,6 +8201,8 @@ static u32 vk_eng_pipeline_create(void* user, const char* vs_hlsl, const char* p
+@@ -7736,6 +8205,8 @@ static u32 vk_eng_pipeline_create(void* user, const char* vs_hlsl, const char* p
      P->stride = vertex_stride;
      P->rt_count = rt_count;
      P->cfmt = cfmt;
@@ -1761,7 +1940,7 @@ index 6fef3b0..41ea241 100644
      P->used = 1;
      return slot + 1u;
  }
-@@ -8004,8 +8471,19 @@ static void vk_eng_set_scissor(void* user, u32 x, u32 y, u32 w, u32 h)
+@@ -8004,8 +8475,19 @@ static void vk_eng_set_scissor(void* user, u32 x, u32 y, u32 w, u32 h)
      s_e2.have_sc = 1;
  }
  static void vk_eng_set_stencil_ref(void* user, u32 ref) { (void)user; s_e2.stencil_ref = ref; }
@@ -1781,7 +1960,7 @@ index 6fef3b0..41ea241 100644
      (void)user; s_e2.bias_slope = slope; s_e2.bias_const = constant;
  }
  static void vk_eng_set_depth_bounds(void* user, float lo, float hi)
-@@ -8334,7 +8812,7 @@ static void vk_skip_log(const char* why)
+@@ -8334,7 +8816,7 @@ static void vk_skip_log(const char* why)
   * indices, constants), the descriptor set, the pass (hazards, barrier,
   * begin), the commands. Plus descriptor sets written vs reused. */
  static int s_dp_on = -1;
@@ -1790,7 +1969,7 @@ index 6fef3b0..41ea241 100644
  static inline u64 vk_dp_now(void)
  {
      struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
-@@ -8349,8 +8827,16 @@ static void vk_dp_report(void)
+@@ -8349,8 +8831,16 @@ static void vk_dp_report(void)
              (unsigned long long)s_dp_n, (double)s_dp_ns[0] / s_dp_n, (double)s_dp_ns[1] / s_dp_n,
              (double)s_dp_ns[2] / s_dp_n, 100.0 * s_dp_sets / s_dp_n, (double)s_dp_ns[3] / s_dp_n,
              (double)s_dp_ns[4] / s_dp_n);
@@ -1807,7 +1986,7 @@ index 6fef3b0..41ea241 100644
  static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 vertex_count,
                               u32 stride, const u32* indices, u32 index_count,
                               const rsx_be_pull_seg* segs, u32 nsegs, const vk_ga_blk* G)
-@@ -8409,7 +8895,11 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
+@@ -8409,7 +8899,11 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
      const VkDeviceSize ua = s_e2.ubo_align;
      /* Room in both rings and the pool, flushing once when not: after that
       * nothing below can flush and move what it has written. */
@@ -1820,7 +1999,7 @@ index 6fef3b0..41ea241 100644
      const int ru = vk_ring_room(&s_uring, VK_ENG_VPCONST_BYTES + ps_range + 2u * ua, ua);
      if (rv < 0 || ru < 0) { VK_SKIP("ring"); return; }
      if (!rv) s_vring.grow = 1;
-@@ -8449,6 +8939,10 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
+@@ -8449,6 +8943,10 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
          if (!d) return;
          memcpy(d, indices, (size_t)ibytes);
      }
@@ -1831,7 +2010,7 @@ index 6fef3b0..41ea241 100644
      /* The VS block is the full 8 KB register file and rarely changes
       * between draws: upload it only when it did. A ranged bind copies only
       * the rows the program reads; the rest of a new block is whatever the ring
-@@ -8461,7 +8955,9 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
+@@ -8461,7 +8959,9 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
          const u32 lo = s_e2.vs_lo, nr = s_e2.vs_n, tb = s_e2.vs_tail_bytes;
          d = vk_ring_alloc(&s_uring, VK_ENG_VPCONST_BYTES, ua, &vsoff);
          if (!d) return;
@@ -1842,7 +2021,7 @@ index 6fef3b0..41ea241 100644
          memcpy(d + tail_at, s_e2.vs_tail, tb);
          s_e2.vs_last_ok = 0;
      } else if (s_e2.vs_last_ok && s_e2.vs_bytes == s_e2.vs_last_bytes &&
-@@ -8481,6 +8977,7 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
+@@ -8481,6 +8981,7 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
      if (!d) return;
      memcpy(d, s_e2.ps_cpu, s_e2.ps_bytes);
      if (s_e2.ps_bytes < ps_range) memset(d + s_e2.ps_bytes, 0, ps_range - s_e2.ps_bytes);
@@ -1850,7 +2029,7 @@ index 6fef3b0..41ea241 100644
      VK_DP(1);
      const VkDescriptorSet dp_last = s_e2.last_set;
      VkDescriptorSet set = vk_eng_descriptor_set(ps_range);
-@@ -8563,7 +9060,7 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
+@@ -8563,7 +9064,7 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
      pvkCmdSetScissor(s_vk.cmd, 0, 1, &sc);
      pvkCmdSetStencilReference(s_vk.cmd, VK_STENCIL_FACE_FRONT_AND_BACK, s_e2.stencil_ref & 0xFFu);
      /* The slope term is per pixel, and a scaled pixel sees 1/N of the slope. */
@@ -1859,7 +2038,7 @@ index 6fef3b0..41ea241 100644
      if (s_vk.depth_bounds_ok) pvkCmdSetDepthBounds(s_vk.cmd, s_e2.bounds_min, s_e2.bounds_max);
      const u32 dyn[2] = { (u32)vsoff, (u32)psoff };
      pvkCmdBindDescriptorSets(s_vk.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_e2.pipe_layout,
-@@ -8584,6 +9081,17 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
+@@ -8584,6 +9085,17 @@ static void vk_eng_draw_impl(rsx_topology topology, const void* vertices, u32 ve
          pvkCmdDraw(s_vk.cmd, segs ? index_count : vertex_count, 1, 0, 0);
      }
      if (zq < VK_ZP_QUERIES) pvkCmdEndQuery(s_vk.cmd, s_zp.pool, zq);
@@ -1877,7 +2056,7 @@ index 6fef3b0..41ea241 100644
      vk_op_end();
      if (dpt) { VK_DP(4); s_dp_n++; vk_dp_report(); }
  #undef VK_DP
-@@ -8659,11 +9167,45 @@ static void vk_eng_zpass_clear(void* user)
+@@ -8659,11 +9171,45 @@ static void vk_eng_zpass_clear(void* user)
  }
  /* GET_REPORT(ZPASS): the count so far goes to `dst` (the guest's 16-byte
   * record, host address) when this batch completes. Returns 0 when it will. */
@@ -1923,7 +2102,7 @@ index 6fef3b0..41ea241 100644
      s_zp.rep[s_zp.nrep].dst = (u8*)dst;
      s_zp.rep[s_zp.nrep].base = s_zp.base;
      s_zp.rep[s_zp.nrep].first = s_zp.first;
-@@ -8694,6 +9236,1022 @@ static u32 vk_eng_depth_snapshot_rgba8_guest(void* user, u32 depth, u32 w, u32 h
+@@ -8694,6 +9240,1022 @@ static u32 vk_eng_depth_snapshot_rgba8_guest(void* user, u32 depth, u32 w, u32 h
  static u32 vk_eng_res_scale(void* user) { (void)user; return vk_res_scale(); }
  static u32 vk_eng_target_scale(void* user, u32 w, u32 h) { (void)user; return vk_target_scale(w, h); }
  
@@ -2946,7 +3125,7 @@ index 6fef3b0..41ea241 100644
  static const rsx_draw_backend s_vk_engine_backend = {
      .user                 = NULL,
      .init                 = vk_eng_init,
-@@ -8703,33 +10261,33 @@ static const rsx_draw_backend s_vk_engine_backend = {
+@@ -8703,33 +10265,33 @@ static const rsx_draw_backend s_vk_engine_backend = {
      .texture_reserve      = vk_eng_texture_reserve,
      .texture_create_at    = vk_eng_texture_create_at,
      .texture_build        = vk_eng_texture_build,
@@ -2997,7 +3176,7 @@ index 6fef3b0..41ea241 100644
      .pipeline_create      = vk_eng_pipeline_create,
      .pipeline_release     = vk_eng_pipeline_release,
      .bind_targets         = vk_eng_bind_targets,
-@@ -8757,13 +10315,13 @@ static const rsx_draw_backend s_vk_engine_backend = {
+@@ -8757,13 +10319,13 @@ static const rsx_draw_backend s_vk_engine_backend = {
      .zpass_clear          = vk_eng_zpass_clear,
      .zpass_report         = vk_eng_zpass_report,
      .draw                 = vk_eng_draw,
@@ -3015,7 +3194,7 @@ index 6fef3b0..41ea241 100644
  };
  
  static rsx_backend s_vulkan_backend = {
-@@ -8839,7 +10397,7 @@ static int vk_init_all(u32 width, u32 height, const char* title)
+@@ -8839,7 +10401,7 @@ static int vk_init_all(u32 width, u32 height, const char* title)
      VkDeviceQueueCreateInfo qci = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
                                      .queueFamilyIndex = s_vk.queue_family,
                                      .queueCount = 1, .pQueuePriorities = &prio };
@@ -3024,7 +3203,7 @@ index 6fef3b0..41ea241 100644
      /* DXT (BC1-3) is how PS3 titles ship most textures; Vulkan gates it
       * behind a feature, enabled only when the device reports it. */
      VkPhysicalDeviceFeatures have, want;
-@@ -8875,13 +10433,21 @@ static int vk_init_all(u32 width, u32 height, const char* title)
+@@ -8875,13 +10437,21 @@ static int vk_init_all(u32 width, u32 height, const char* title)
          s_esamp_cap = lim > 256 + 64 ? lim - 256 : 64;
          if (s_esamp_cap > VK_ENG_SAMP_CACHE) s_esamp_cap = VK_ENG_SAMP_CACHE;
      }
@@ -3049,7 +3228,7 @@ index 6fef3b0..41ea241 100644
      vk_pcache_init();
      if (s_vk.windowed && vk_load_wsi_device_functions())
          vk_window_drop("the driver has no swapchain functions");
-@@ -8996,7 +10562,7 @@ void rsx_vulkan_backend_shutdown(void)
+@@ -8996,7 +10566,7 @@ void rsx_vulkan_backend_shutdown(void)
      }
      if (s_vk.windowed || s_vk.window) vk_window_drop(NULL);
      if (s_vk.device) {
